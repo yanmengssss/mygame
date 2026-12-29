@@ -25,6 +25,7 @@ var orbit_time = 0.0
 var camera_mode = 0
 var warm = false
 var high_quality = false
+var split_steering = true
 var show_camera_bar = true
 var photo_height = .21
 var photo_distance = 7.52
@@ -315,6 +316,10 @@ func action(key: String):
 		"assist":
 			drive.assistance = not drive.assistance
 			save_game()
+		"steering":
+			hud.release_all()
+			split_steering = not split_steering
+			save_game()
 		"free":
 			events.stop()
 			drive.speed = 0.
@@ -398,8 +403,9 @@ func _load_game():
 	audio.enabled = cfg.get_value("options", "audio", true)
 	warm = cfg.get_value("options", "sunset", false)
 	high_quality = cfg.get_value("options", "quality", false)
+	split_steering = cfg.get_value("options", "split_steering", true)
 	drive.odometer = cfg.get_value("trip", "meters", .0)
-	intro = drive.odometer < 5.
+	intro = drive.odometer < 5. or not cfg.has_section_key("options", "split_steering")
 	var q = cfg.get_value("trip", "position", Island.START)
 	if q is Vector2 and Island.BOUNDS.has_point(q) and island.navigable(q):
 		var angle = cfg.get_value("trip", "yaw", .0)
@@ -416,6 +422,7 @@ func save_game():
 	cfg.set_value("options", "color", paint)
 	cfg.set_value("options", "sunset", warm)
 	cfg.set_value("options", "quality", high_quality)
+	cfg.set_value("options", "split_steering", split_steering)
 	cfg.set_value("options", "cam", camera_mode)
 	cfg.set_value("options", "audio", audio.enabled)
 	cfg.set_value("trip", "meters", drive.odometer)

@@ -3,6 +3,7 @@ config_version=5
 
 [application]
 config/name="逐风海岸"
+config/version="0.2.1"
 config/name_localized={"en": "Coast Rush", "zh": "逐风海岸"}
 run/main_scene="res://game.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")

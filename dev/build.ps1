@@ -30,7 +30,7 @@ try {
     }
     Invoke-CoastGodot -Arguments @('--editor','--import')
     if ($RunTests) {
-        foreach ($name in @('network','roads','gameplay','art')) {
+        foreach ($name in @('network','roads','gameplay','art','touch')) {
             Invoke-CoastGodot -Arguments @('--script',"tests/$name.gd")
         }
     }

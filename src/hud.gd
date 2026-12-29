@@ -54,7 +54,7 @@ func hit(key: String, r: Rect2):
 
 func held(key: String) -> bool:
 	for t in touches.values():
-		if t.key == key:
+		if t.key == key or t.get("turn", "") == key:
 			return true
 	return false
 
@@ -70,6 +70,35 @@ func lookup(pos: Vector2):
 		if regions[key].has_point(pos):
 			return key
 	return "look" if g.mode == "drive" else ""
+
+
+# 分开布局中每个触点只在自己的半边操作，按住踏板滑向外侧时同时转向。
+func _drag_hold(index: int, t: Dictionary):
+	if not g.split_steering:
+		var next = lookup(t.point)
+		if next in HOLD:
+			t.key = next
+		elif not regions[t.key].grow(38.).has_point(t.point):
+			touches.erase(index)
+		return
+	if t.key == "boost":
+		if not regions.boost.grow(24.).has_point(t.point):
+			touches.erase(index)
+		return
+	var right = t.key == "gas" or t.key == "right"
+	var pedal = "gas" if right else "brake"
+	var turn = "right" if right else "left"
+	var pair = regions[pedal].merge(regions[turn])
+	if not pair.grow(32.).has_point(t.point):
+		touches.erase(index)
+		return
+	# 在交界处留出缓冲，避免指尖轻微抖动反复切换。方向键本身不会给油。
+	var distance = (t.point.x - pair.get_center().x) * (1. if right else -1.)
+	if distance < -8.:
+		t.key = pedal
+		t.turn = ""
+	elif distance > 8. and t.key == pedal:
+		t.turn = turn
 
 
 func _input(e):
@@ -106,7 +135,9 @@ func _input(e):
 				queue_redraw()
 		return
 	if e is InputEventScreenTouch:
-		if e.pressed:
+		if e.canceled:
+			touches.erase(e.index)
+		elif e.pressed:
 			touches[e.index] = {
 				"key": lookup(e.position), "start": e.position, "point": e.position, "moved": false
 			}
@@ -116,7 +147,7 @@ func _input(e):
 		elif touches.has(e.index):
 			var t = touches[e.index]
 			touches.erase(e.index)
-			if e.canceled or t.key in HOLD or t.key == "look":
+			if t.key in HOLD or t.key == "look":
 				return
 			if t.key == lookup(e.position) and not t.moved:
 				if t.key in MAP or t.key.begins_with("poi"):
@@ -151,11 +182,7 @@ func _input(e):
 			g.orbit -= e.relative.x * .0064
 			g.orbit_time = 1.35
 		if t.key in HOLD:
-			var k = lookup(e.position)
-			if k in HOLD:
-				t.key = k
-			elif regions.has(t.key) and not regions[t.key].grow(38.).has_point(e.position):
-				touches.erase(e.index)
+			_drag_hold(e.index, t)
 		if g.mode == "credits":
 			scroll = maxf(0., scroll - e.relative.y)
 			queue_redraw()
@@ -278,9 +305,8 @@ func _dash():
 	if g.message_timer > 0 and e.countdown <= 0.:
 		_toast(g.message, 173. if (e.active() or not g.nav.path.is_empty()) else 103.)
 	elif g.intro and not e.active() and g.nav.path.is_empty():
-		_toast("按住油门出发  ·  点左上角地图探索", 63.)
-	_arrows(Vector2(margin + 8, h - 164))
-	_pedals(Vector2(w - margin - 132, h - 209))
+		_toast("按住油门出发  ·  右滑同时右转" if g.split_steering else "按住油门出发  ·  点左上角地图探索", 63.)
+	_controls()
 	_speed(Vector2(w * .5, h - 54))
 	if e.countdown > 0:
 		var countdown = mini(3, ceili(e.countdown))
@@ -297,80 +323,104 @@ func _toast(label: String, y: float):
 	text_at(label, Vector2(size.x * .5, y), 20)
 
 
-func _arrows(origin: Vector2):
-	for i in 2:
-		var key = "left" if not i else "right"
-		var r = Rect2(origin + Vector2(140 * i, 0), Vector2(123, 123))
-		var c = r.get_center()
-		var on = held(key)
-		hit(key, r.grow(7))
-		box(
-			r,
-			Color("27f0cdde") if on else Color("061b32a3"),
-			TEAL if on else Color("ffffffa6"),
-			31,
-			3
+# 热区和图形共用同一套坐标，左右两组以屏幕安全边距对齐。
+func control_rects(view: Vector2) -> Dictionary:
+	if g.split_steering:
+		var pad = Vector2(152, 152)
+		var step = Vector2(pad.x, 0)
+		var left = Vector2(margin, view.y - pad.y - 33)
+		var right = Vector2(view.x - margin - pad.x, left.y)
+		return {
+			"left": Rect2(left, pad),
+			"brake": Rect2(left + step, pad),
+			"gas": Rect2(right - step, pad),
+			"right": Rect2(right, pad),
+			"boost": Rect2(right - step + Vector2(17, -132), Vector2(118, 118)),
+		}
+	var arrows = Vector2(margin + 8, view.y - 164)
+	var gas = Vector2(view.x - margin - 132, view.y - 209)
+	return {
+		"left": Rect2(arrows, Vector2(123, 123)).grow(7),
+		"right": Rect2(arrows + Vector2(140, 0), Vector2(123, 123)).grow(7),
+		"gas": Rect2(gas, Vector2(124, 168)).grow(8),
+		"brake": Rect2(gas + Vector2(-137, 43), Vector2(118, 125)).grow(8),
+		"boost": Rect2(gas + Vector2(-132, -91), Vector2(118, 118)),
+	}
+
+
+func _controls():
+	var pads = control_rects(size)
+	for key in pads:
+		var r = pads[key]
+		hit(key, r)
+		match key:
+			"left", "right":
+				_arrow(key, r.grow(-8 if g.split_steering else -7))
+			"gas", "brake":
+				_pedal(key, r.grow(-8))
+			"boost":
+				_boost(r.get_center())
+
+
+func _arrow(key: String, r: Rect2):
+	var c = r.get_center()
+	var on = held(key)
+	box(r, Color("27f0cdde") if on else Color("061b32a3"), TEAL if on else Color("ffffffa6"), 31, 3)
+	var side = -1 if key == "left" else 1
+	for j in 2:
+		var q = c + Vector2((j - .5) * 21., 0)
+		draw_polyline(
+			PackedVector2Array(
+				[
+					q + Vector2(-side * 10, -22),
+					q + Vector2(side * 10, 0),
+					q + Vector2(-side * 10, 22)
+				]
+			),
+			INK if on else WHITE,
+			8.5,
+			true
 		)
-		var side = -1 if i == 0 else 1
-		for j in 2:
-			var q = c + Vector2((j - .5) * 21., 0)
-			draw_polyline(
-				PackedVector2Array(
-					[
-						q + Vector2(-side * 10, -22),
-						q + Vector2(side * 10, 0),
-						q + Vector2(-side * 10, 22)
-					]
-				),
-				INK if on else WHITE,
-				8.5,
-				true
+
+
+func _pedal(key: String, r: Rect2):
+	var gas = key == "gas"
+	var on = held(key)
+	var c = TEAL if gas else Color("ff776b")
+	box(
+		r,
+		c if on else (Color("072c34c9") if gas else Color("2d1929ad")),
+		c if not on else WHITE,
+		30,
+		3
+	)
+	var p = r.get_center() - Vector2(0, 18)
+	if gas:
+		var length = 56. if g.split_steering else 70.
+		for j in range(-2, 3):
+			box(
+				Rect2(p + Vector2(j * 12 - 3.5, -length * .5), Vector2(7, length)),
+				INK if on else c,
+				Color.TRANSPARENT,
+				4
 			)
+	else:
+		for j in range(-1, 2):
+			box(
+				Rect2(p + Vector2(-31, j * 13 - 3.5), Vector2(62, 7.)),
+				INK if on else c,
+				Color.TRANSPARENT,
+				4
+			)
+	text_at(
+		"油门" if gas else "刹车 / 倒车",
+		r.end - Vector2(r.size.x * .5, 28),
+		22 if gas else 17,
+		INK if on else WHITE
+	)
 
 
-func _pedals(origin: Vector2):
-	for i in 2:
-		var key = "gas" if i == 0 else "brake"
-		var r = (
-			Rect2(origin, Vector2(124, 168))
-			if not i
-			else Rect2(origin + Vector2(-137, 43), Vector2(118, 125))
-		)
-		hit(key, r.grow(8))
-		var on = held(key)
-		var c = TEAL if not i else Color("ff776b")
-		box(
-			r,
-			c if on else (Color("072c34c9") if not i else Color("2d1929ad")),
-			c if not on else WHITE,
-			30,
-			3
-		)
-		var p = r.get_center() - Vector2(0, 18)
-		if i == 0:
-			for j in range(-2, 3):
-				box(
-					Rect2(p + Vector2(j * 12 - 3.5, -35), Vector2(7, 70)),
-					INK if on else c,
-					Color.TRANSPARENT,
-					4
-				)
-		else:
-			for j in range(-1, 2):
-				box(
-					Rect2(p + Vector2(-31, j * 13 - 3.5), Vector2(62, 7.)),
-					INK if on else c,
-					Color.TRANSPARENT,
-					4
-				)
-		text_at(
-			"油门" if not i else "刹车 / 倒车",
-			r.end - Vector2(r.size.x * .5, 28),
-			22 if not i else 17,
-			INK if on else WHITE
-		)
-	var c = origin + Vector2(-73, -32)
-	hit("boost", Rect2(c - Vector2(59, 59), Vector2(118, 118)))
+func _boost(c: Vector2):
 	draw_circle(c, 49., SUN if g.drive.boosting else GLASS, true, -1, true)
 	draw_arc(c, 47., -PI * .5, -PI * .5 + TAU * g.drive.nitro, 54, SUN, 5., true)
 	var v = PackedVector2Array(
@@ -472,7 +522,8 @@ func _pause():
 	var o = _sheet(846, 626)
 	text_at("逐风海岸", o + Vector2(148, 63), 40, WHITE)
 	text_at("C O A S T   R U S H", o + Vector2(149, 107), 17, TEAL)
-	text_at("已暂停", o + Vector2(681, 70), 26, MUTED)
+	text_at("已暂停", o + Vector2(681, 55), 26, MUTED)
+	text_at("已行驶  %.2f km" % (g.drive.odometer / 1000.), o + Vector2(681, 101), 20, TEAL)
 	draw_line(o + Vector2(43, 143), o + Vector2(803, 143), Color("b2dff331"), 2.)
 	var race = g.events.active()
 	var keys = [
@@ -531,9 +582,21 @@ func _pause():
 		false,
 		20
 	)
-	text_at("长按刹车倒车，转弯时刹车可漂移", o + Vector2(596, 507), 19, WHITE)
-	text_at("闪电键加速，拖动画面环顾四周", o + Vector2(596, 537), 19, WHITE)
-	text_at("已行驶  %.2f km" % (g.drive.odometer / 1000.), o + Vector2(596, 577), 20, TEAL)
+	button(
+		"steering",
+		Rect2(o + Vector2(404, 482), Vector2(389, 58)),
+		"转向键  " + ("左右分开" if g.split_steering else "左侧并排") + "   ·   点按切换",
+		false,
+		20
+	)
+	var tip = "按住油门右滑可右转，滑回直行" if g.split_steering else "左手滑动转向，右手控制油门和刹车"
+	text_at(tip, o + Vector2(598, 563), 18, WHITE)
+	text_at(
+		"按住刹车左滑可左转，停稳后长按倒车" if g.split_steering else "转弯时刹车可漂移，停稳后长按倒车",
+		o + Vector2(598, 590),
+		17,
+		MUTED
+	)
 
 
 func _choose():
@@ -580,7 +643,7 @@ func _result():
 func _credits():
 	draw_rect(Rect2(Vector2.ZERO, size), Color("081b2dfc"))
 	var lines = [
-		"逐风海岸    /    COAST RUSH    0.2.0",
+		"逐风海岸    /    COAST RUSH    " + ProjectSettings.get_setting("application/config/version"),
 		"Mistral GT  ·  Blender 5.2  ·  Godot Engine 4.8",
 		"场景贴图  ·  图像生成与 Poly Haven (CC0)",
 		""

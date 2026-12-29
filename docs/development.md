@@ -47,12 +47,15 @@ godot --headless --path . --script tests/network.gd
 godot --headless --path . --script tests/roads.gd
 godot --headless --path . --script tests/gameplay.gd
 godot --headless --path . --script tests/art.gd
+godot --headless --path . --script tests/touch.gd
 godot --path . --resolution 1280x720 --script tests/touch.gd
 ```
 
-触控测试需要正常图形渲染，会在 `build/` 下写入检查用截图。驾驶和触控测试使用独立临时存档。录制素材可运行 `godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie build/reel.avi --script dev/reel.gd`。录制按游戏模型控制方向、加速和减速，片段之间切换场景位置。
+驾驶和触控测试使用独立临时存档。`tests/touch.gd` 在无窗口模式下验证转向、踏板组合、触控中断和新旧存档，`-RunTests` 默认运行这一组。在有图形渲染的环境中，去掉 `--headless` 可运行整套界面流程并将截图写到 `build/`。录屏和定点截图也需要图形环境。
 
-带 `--headless` 的命令不要求桌面显示。`tests/touch.gd`、`dev/stills.gd`、`dev/splash.gd` 和 `dev/reel.gd` 需要图形环境。交互测试和定点截图将 PNG 写入 `build/`。录制 1080p 视频时，使用工程副本，将其中 `project.godot` 的视口和窗口覆盖分辨率均设为 1920 × 1080。`dev/reel.gd` 会保留 1280 × 720 的触控布局，使用测试存档逐段驾驶。
+默认布局把左转与刹车放在左手一侧，油门与右转放在右手一侧。`src/hud.gd` 中的 `control_rects()` 同时定义按钮外观和触摸区域。`_drag_hold()` 按触点编号保留踏板，并在手指滑向同侧方向键时附加转向。两键交界各留 8 个逻辑像素的缓冲。移出整组热区、取消触摸、暂停或切到后台会清除相应输入。原来的左侧双键布局可从暂停菜单切换，偏好保存在 `options/split_steering`，旧存档缺少该项时默认分开。
+
+`dev/reel.gd` 使用测试存档逐段驾驶。开头 8 秒将按下、滑动及抬手事件送入游戏触控处理，画面上的圆点标出触点，物理运动以半速展示。后续片段按路线驾驶并同步记录合成音效。录制 1080p 视频时使用工程副本，将其中 `project.godot` 的视口和窗口覆盖分辨率均设为 1920 × 1080。脚本会保留 1280 × 720 的触控布局。
 
 ```powershell
 godot --path . --write-movie build/reel.avi --fixed-fps 30 --disable-vsync --script dev/reel.gd
