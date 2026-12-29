@@ -30,7 +30,8 @@ godot --headless --path . --script tests/art.gd
 
 | 文件 | 用途 |
 | --- | --- |
-| `assets/icon.png` | 安卓桌面图标 |
+| `assets/icon.png` | 工程图标与安卓黄车的原始画面 |
+| `assets/launcher/` | 从黄车原画、车身遮罩、海岸背景和单色剪影生成的四个安卓启动器图层，生成方式见[导出说明](development.md#导出-android) |
 | `assets/art/villas.png` | 老城立面、店铺、遮阳篷和窗户 |
 | `assets/art/port.png` | 商务区幕墙与湖边民宅 |
 | `assets/art/peaks.png` | 雪峰全景、车窗和水面反射 |

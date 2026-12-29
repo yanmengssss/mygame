@@ -9,6 +9,7 @@ var iso
 var rng
 
 
+# 沿路网创建街区与沿海住宅，信号路口由独立的灯控场景绘制。
 func create(parent):
 	world = parent
 	iso = parent.island
@@ -34,17 +35,9 @@ func create(parent):
 	]:
 		if iso.nearest(p).dist > 11:
 			world._villa(p, 2)
-	for p in [
-		Vector2(-124, -138),
-		Vector2(-124, 56),
-		Vector2(4, -40),
-		Vector2(-246, 166),
-		Vector2(-246, -40),
-		Vector2(4, 166)
-	]:
-		_crossing(p)
 
 
+# 按街区边界铺设人行道并布置住宅、广场和街心公园。
 func _grid(xs: Array, zs: Array, village: bool):
 	for i in xs.size() - 1:
 		for j in zs.size() - 1:
@@ -89,6 +82,7 @@ func _grid(xs: Array, zs: Array, village: bool):
 				_street_tree(b, Vector2(center.x, max_z - 1.0))
 
 
+# 对齐铺装平面，在街区边缘添加浅色路缘石。
 func _walkway(rect: Rect2, origin: Vector3, village: bool):
 	var center = rect.get_center()
 	var stone = world.layer("paving", center)
@@ -111,6 +105,7 @@ func _walkway(rect: Rect2, origin: Vector3, village: bool):
 		)
 
 
+# 按路网等级在道路中线与街区之间预留空间。
 func _margin(v: int, i: int, small: bool):
 	if small:
 		return 6.4 if v == 1514 else 4.0
@@ -119,6 +114,7 @@ func _margin(v: int, i: int, small: bool):
 	return 3.91 if i % 2 == 1 else 6.81
 
 
+# 在公园和广场摆放树池长椅，中央广场额外布置喷泉。
 func _park(b, rect: Rect2, plaza: bool):
 	var p = rect.get_center()
 	var o = Island.ground(p, .32)
@@ -147,6 +143,7 @@ func _park(b, rect: Rect2, plaza: bool):
 		iso.block(p, 5.6)
 
 
+# 创建带实体碰撞和投影的行道树及树池。
 func _street_tree(b, p: Vector2):
 	var o = Island.ground(p)
 	b.box(o + UP * .3, Vector3(1.38, .72, 1.38), Color("968170"))
@@ -156,6 +153,7 @@ func _street_tree(b, p: Vector2):
 	world.cast_block(Rect2(p - Vector2.ONE * 1.28, Vector2.ONE * 2.56), 6.)
 
 
+# 选取建筑立面并把占地和楼高写入碰撞与投影系统。
 func _block(rect: Rect2, floors: int, high: bool, old: bool):
 	var variant = rng.randi() % 6
 	if high:
@@ -166,17 +164,3 @@ func _block(rect: Rect2, floors: int, high: bool, old: bool):
 	var h = world.homes.create(rect, floors, high, old, variant)
 	iso.block_rect(rect)
 	world.cast_block(rect, h)
-
-
-func _crossing(p: Vector2):
-	var b = world._batch(p)
-	for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var r = dir.rotated(PI / 2.)
-		var a = p + dir * 9.14
-		for i in range(-5, 6):
-			world._strip(b, a, a + dir * 2.74, r, r, i - .25, i + .25, .318, Color("f5f6ed"))
-		var q = a + r * 9.56
-		var o = Island.ground(q)
-		b.post(o, o + UP * 5.6, .095, .073, Color("3e5469"), 5)
-		b.box(o + UP * 5.14, Vector3(.52, 1.5, .53), Color("1a3240"))
-		b.box(o + UP * 4.67, Vector3(.54, .32, .57), Color("2df998"))

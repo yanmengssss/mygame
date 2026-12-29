@@ -2,8 +2,17 @@ extends RefCounted
 const Island = preload("res://src/island.gd")
 const TOP = 54.0
 const NITRO_TOP = 68.0
+const HALF_AXIS = 1.30
+const BODY_RADIUS = 1.09
+var contact = preload("res://src/road_contact.gd").new()
 var pos = Island.START
 var yaw = 0.0
+var previous_pos = Island.START
+var previous_yaw = 0.0
+var impact_point = Vector2.ZERO
+var impact_normal = Vector2.ZERO
+var impact_speed = 0.0
+var impact_kind = ""
 var travel = 0.0
 var speed = 0.0
 var steer = 0.0
@@ -19,10 +28,12 @@ var assistance = true
 var odometer = 0.0
 
 
+# 返回当前车头在水平面上的朝向。
 func forward() -> Vector2:
 	return Vector2(sin(yaw), -cos(yaw))
 
 
+# 移车时抹去旧位置、悬挂冲击、回弹和旋转惯性。
 func teleport(p: Vector2, heading: Vector2):
 	pos = p
 	yaw = atan2(heading.x, -heading.y)
@@ -36,9 +47,39 @@ func teleport(p: Vector2, heading: Vector2):
 	reverse_held = 0.0
 	shock = 0.0
 	dirt = false
+	contact.reset()
+	_begin_step()
 
 
+# 保留本步起点用于车流连续检测，并清空单帧反馈。
+func _begin_step():
+	previous_pos = pos
+	previous_yaw = yaw
+	impact_speed = 0.0
+	impact_point = Vector2.ZERO
+	impact_normal = Vector2.ZERO
+	impact_kind = ""
+
+
+# 记录当前物理帧冲击最强的接触位置、外法线和相对法向速度。
+func impact(point: Vector2, normal: Vector2, strength: float, kind: String):
+	if strength < 1.0 or strength <= impact_speed:
+		return
+	impact_point = point
+	impact_normal = normal
+	impact_speed = strength
+	impact_kind = kind
+	shock = maxf(shock, minf(1.0, strength * .04))
+
+
+# 车流施加的位移也必须经过护栏、建筑和水边的约束。
+func slide_external(island, offset: Vector2):
+	contact.displace(self, island, offset)
+
+
+# 处理油门、制动与辅助转向，再用实际车身轮廓推进和响应碰撞。
 func step(dt: float, island, axis: float, gas: bool, brake: bool, boost: bool):
+	_begin_step()
 	var near = island.nearest(pos)
 	dirt = near.dist > near.width + .45 or (near.road != null and near.road.style == "trail")
 	shock = maxf(shock - dt * 3, 0.0)
@@ -100,29 +141,5 @@ func step(dt: float, island, axis: float, gas: bool, brake: bool, boost: bool):
 	travel = lerp_angle(
 		travel, yaw, 1.0 - exp(-dt * (3.15 if drifting else (6.8 if dirt else 14.2)))
 	)
-	var dir = Vector2(sin(travel), -cos(travel))
-	var previous = pos
-	pos += dir * speed * dt
-	for n in [1.14, -1.14, 0.]:
-		var contact = pos + forward() * n
-		var hit = island.hits(contact, 1.08)
-		if hit == Vector3.ZERO:
-			continue
-		var normal = Vector2(hit.x, hit.z)
-		pos += normal * hit.y
-		var dot = dir.dot(normal) * signf(speed)
-		if dot < -.07:
-			if absf(speed) > 5.0:
-				shock = maxf(shock, minf(1.0, absf(speed * dot) * .04))
-			var tangent = dir - normal * dot * signf(speed)
-			if tangent.length_squared() > .17:
-				yaw = lerp_angle(yaw, atan2(tangent.x, -tangent.y), .36)
-				travel = yaw
-			speed *= clampf(1.0 + dot * .87, .07, .97)
-			if absf(speed) < .85:
-				speed = 0.
-	if not island.navigable(pos):
-		pos = previous
-		speed *= -.20
-		shock = .48
-	odometer += pos.distance_to(previous)
+	contact.move(self, island, dt)
+	odometer += pos.distance_to(previous_pos)

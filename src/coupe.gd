@@ -27,18 +27,36 @@ const COATS = [
 	"Caliper",
 	"Jet"
 ]
-const PAINT = [Color("ffad09"), Color("00cee0"), Color("fb233d"), Color("e7effd"), Color("a068f7")]
+const PURPLE = 4
+const MINT = 5
+const OBSIDIAN = 6
+const MINT_SCORE = 500
+const COLOR_NAMES = ["日光黄", "海湾蓝", "珊瑚红", "雪峰白", "极光紫", "薄荷绿", "曜石黑"]
+const PAINT = [
+	Color("ffad09"),
+	Color("00cee0"),
+	Color("fb233d"),
+	Color("e7effd"),
+	Color("a068f7"),
+	Color("16eb92"),
+	Color("242635")
+]
 var shell: Node3D
 var wheels = []
 var flames: MeshInstance3D
 var body: MeshInstance3D
 var wheel_angle = 0.0
+var suspension := Vector2.ZERO
 var bodywork: ShaderMaterial
 var lights: ShaderMaterial
 var contact: ShaderMaterial
 var simple = false
+var braking_now := false
+var tail_slots := []
+var stop_light: ShaderMaterial
 
 
+# 绑定车身材质、车轮、尾焰与接地阴影。
 func create(stage, paint: int, npc: bool = false, role: String = "player", model: int = 0):
 	simple = npc
 	shell = (TRAFFIC[model] if simple else PLAYER).instantiate()
@@ -72,6 +90,14 @@ func create(stage, paint: int, npc: bool = false, role: String = "player", model
 				stage.coats[key] = m
 				stage.materials.append(m)
 			var coat = stage.coats[key]
+			if simple and label == "Ribbon" and role == "traffic":
+				if not stage.coats.has("StopLight"):
+					var lit = coat.duplicate()
+					lit.set_shader_parameter("braking", true)
+					stage.coats.StopLight = lit
+					stage.materials.append(lit)
+				stop_light = stage.coats.StopLight
+				tail_slots.append([part, index])
 			part.set_surface_override_material(index, coat)
 			if label == "Lacquer":
 				bodywork = coat
@@ -99,18 +125,36 @@ func create(stage, paint: int, npc: bool = false, role: String = "player", model
 	add_child(shadow)
 
 
+# 将玩家或车流的配色应用到车漆材质。
 func repaint(index: int):
 	bodywork.set_shader_parameter("tint", STREET_PAINT[index] if simple else PAINT[index])
 
 
-func animate(dt: float, speed: float, steer: float, braking: bool, boosting: bool):
+# 各车独立切换普通与制动两种共享尾灯材质，并同步更新地面反光。
+func traffic_brake(active: bool):
+	if braking_now == active:
+		return
+	braking_now = active
+	for slot in tail_slots:
+		slot[0].set_surface_override_material(slot[1], stop_light if active else lights)
+	contact.set_shader_parameter("braking", active)
+
+
+# 根据当前驾驶状态更新轮胎、悬挂姿态和灯光。
+func animate(
+	dt: float,
+	speed: float,
+	steer: float,
+	braking: bool,
+	boosting: bool,
+	tilt: Vector2 = Vector2.ZERO
+):
 	wheel_angle = fposmod(wheel_angle - dt * speed / .37, TAU)
 	for wheel in wheels:
 		wheel.rotation = Vector3(wheel_angle, -steer * .38 if wheel.position.z < 0 else .0, 0)
-	shell.rotation.z = lerpf(shell.rotation.z, steer * minf(absf(speed) / 32, 1.0) * .034, dt * 9.0)
-	shell.rotation.x = lerpf(
-		shell.rotation.x, -.021 if braking else (.011 if boosting else 0.0), dt * 8
-	)
+	suspension.y = lerpf(suspension.y, steer * minf(absf(speed) / 32, 1.0) * .034, dt * 9.0)
+	suspension.x = lerpf(suspension.x, -.021 if braking else (.011 if boosting else 0.0), dt * 8)
+	shell.rotation = Vector3(suspension.x + tilt.x, 0., suspension.y + tilt.y)
 	flames.visible = boosting
 	lights.set_shader_parameter("braking", braking)
 	contact.set_shader_parameter("braking", braking)

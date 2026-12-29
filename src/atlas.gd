@@ -135,6 +135,11 @@ func mini(mid: Vector2, r: float):
 			ui.draw_polyline(line, Color("015366"), 8., true)
 			ui.draw_polyline(line, TEAL, 4.4, true)
 	if not g.events.active():
+		for stand in g.life.Places.POS:
+			var delta = (stand - pos).rotated(-a) * ratio
+			if delta.length() < r - 7.:
+				ui.draw_circle(mid + delta, 6., DARK)
+				ui.draw_circle(mid + delta, 4., Color("ff957a"))
 		for i in g.island.beacons.size():
 			if g.events.found & (1 << i):
 				continue
@@ -143,6 +148,12 @@ func mini(mid: Vector2, r: float):
 				ui.draw_circle(mid + pt, 7., DARK)
 				ui.draw_circle(mid + pt, 4.6, SUN)
 	else:
+		if g.events.competitive:
+			for car in g.events.arena.pack.cars:
+				var delta = (car.pos - pos).rotated(-a) * ratio
+				if not car.finished and delta.length() < r - 6.:
+					ui.draw_circle(mid + delta, 4.7, DARK)
+					ui.draw_circle(mid + delta, 3.2, Color("ff755b"))
 		var pt = (g.events.target - pos).rotated(-a) * ratio
 		ui.draw_circle(mid + pt.limit_length(r - 7), 6., SUN)
 	var north = mid + Vector2.UP.rotated(-a) * (r - 13.)
@@ -158,6 +169,8 @@ func render():
 	ui.draw_rect(Rect2(0, 0, w, h), Color("08192bee"))
 	ui.text_at("探索地图", Vector2(edge + 68, 46), 31, WHITE)
 	ui.text_at("COAST   /   01", Vector2(edge + 237, 49), 17, TEAL)
+	if not g.events.active():
+		ui.button("city", Rect2(w - edge - 302, 19, 187, 53), "城市漫游", true, 21)
 	ui.button("back", Rect2(w - edge - 96, 19, 96, 53), "返回", false, 21)
 	area = Rect2(edge, 89, w - 385 - edge * 2, h - 117)
 	scale_map = minf(area.size.x / 2710., area.size.y / 2140.) * zoom

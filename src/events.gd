@@ -2,9 +2,10 @@ extends Node3D
 const Island = preload("res://src/island.gd")
 const Batch = preload("res://src/mesh_builder.gd")
 const Coupe = preload("res://src/coupe.gd")
-const UP = Vector3.UP
-const X = Vector3.RIGHT
-const Z = Vector3.BACK
+const Traffic = preload("res://src/traffic.gd")
+const Gate = preload("res://src/checkpoint_gate.gd")
+var arena = preload("res://src/arena.gd").new()
+var competitive = false
 var game
 var island
 var medals = []
@@ -12,6 +13,7 @@ var gate: Node3D
 var rival: Node3D
 var line: Node3D
 var traffic = []
+var horn = preload("res://src/traffic_reaction.gd").new()
 var route_id = -1
 var checkpoint = 0
 var countdown = 0.0
@@ -31,89 +33,26 @@ var result_won = false
 var last_bump = 0.
 
 
+# 判断玩家是否处于计时赛或竞技赛中。
 func active() -> bool:
 	return route_id >= 0
 
 
+# 生成比赛设施、徽章和自由驾驶车流。
 func create(g):
 	game = g
 	island = g.island
-	_gate_mesh()
+	Gate.build(self)
 	_coins()
 	rival = Coupe.new()
 	add_child(rival)
 	rival.create(game.stage, 2, false, "rival")
 	rival.visible = false
-	for region in [
-		[island.roads[0], 6],
-		[island.by_name("沿湖公路"), 5],
-		[island.routes[0], 4],
-		[island.by_name("南岸大桥"), 3],
-		[island.by_name("红杉大道"), 3],
-		[island.by_name("云脊公路"), 3],
-		[island.roads[1], 2],
-		[island.roads[2], 2]
-	]:
-		var road = region[0]
-		# The closed outer and lakeside roads wrap. Other drivers make a U-turn at the end.
-		for i in region[1]:
-			var npc = Coupe.new()
-			add_child(npc)
-			npc.create(
-				game.stage,
-				[3, 1, 0, 2, 5, 6, 4][traffic.size() % 7],
-				true,
-				"traffic",
-				[1, 2, 1, 0, 2, 1, 2][traffic.size() % 7]
-			)
-			npc.scale = Vector3.ONE * .94
-			var start = (i + .57) * road.length / region[1]
-			traffic.append(
-				[
-					npc,
-					start,
-					-1 if i % 2 == 0 else 1,
-					12.0 + (i % 4) * 1.85,
-					road,
-					road.points[0].distance_to(road.points[-1]) < 3.
-				]
-			)
+	Traffic.spawn(self)
 	_update_traffic(0)
 
 
-func _gate_mesh():
-	var b = Batch.new()
-	for k in [-1, 1]:
-		var base = X * 8.7 * k
-		b.box(base + UP * 2.85, Vector3(.44, 6.46, .48), Color("09394e"))
-		b.box(base + UP * 3.21 - X * .25 * k, Vector3(.17, 5.6, .56), Color("12ffdb"))
-		b.box(base + UP * 5.3 + X * .88 * k, Vector3(1.42, 2.72, .18), Color("00efd4"))
-		for i in 3:
-			var m = base + UP * (4.47 + i * .75) + X * .84 * k + Z * .1
-			b.quad(
-				m - X * .68,
-				m + X * .68 + UP * .36,
-				m + X * .68 + UP * .68,
-				m - X * .68 + UP * .32,
-				Color("173450")
-			)
-		b.box(base + UP * 6.17 - X * 1.07 * k, Vector3(2.65, .34, .49), Color("19ffe1"))
-	gate = b.build(self, game.stage.mat, "Checkpoint")
-	gate.visible = false
-	var finish = Batch.new()
-	finish.box(UP * 6.72, Vector3(17.9, 1.39, .42), Color("0e2439"))
-	for x in 32:
-		for j in 2:
-			if (x + j) % 2:
-				continue
-			finish.box(
-				Vector3(-8.525 + x * .55, 6.46 + j * .55, .239), Vector3(.55, .55, .08), Color.WHITE
-			)
-	finish_arch = finish.build(gate, game.stage.mat, "Finish")
-	line = Node3D.new()
-	add_child(line)
-
-
+# 按存档中的收集状态摆放闪电徽章。
 func _coins():
 	for i in island.beacons.size():
 		var n = MeshInstance3D.new()
@@ -132,6 +71,7 @@ func _coins():
 		medals.append(n)
 
 
+# 统计已收集的闪电徽章数量。
 func found_count() -> int:
 	var count = 0
 	for i in medals.size():
@@ -140,6 +80,7 @@ func found_count() -> int:
 	return count
 
 
+# 按当前检查点定位拱门并重绘地面标记。
 func _set_target():
 	var dist = route.gates[checkpoint]
 	target = route.at(dist)
@@ -171,7 +112,14 @@ func _set_target():
 	line.visible = true
 
 
-func start(id: int):
+# 切换至指定赛段并初始化倒计时和参考车。
+func start(id: int, battle: bool = false):
+	if competitive:
+		arena.stop()
+	competitive = battle
+	new_record = false
+	result_won = false
+	horn.reset()
 	route_id = id
 	route = island.routes[id]
 	checkpoint = 0
@@ -185,15 +133,22 @@ func start(id: int):
 	var right = Vector2(-dir.y, dir.x)
 	game.drive.teleport(route.points[0] + right * 2.7, dir)
 	game.drive.nitro = 1.0
-	rival.visible = true
-	_update_rival(0)
+	rival.visible = not competitive
+	if competitive:
+		arena.start(self)
+	else:
+		_update_rival(0)
 	for data in traffic:
 		data[0].visible = false
 	for n in medals:
 		n.visible = false
 
 
+# 移除比赛标记并恢复自由驾驶车流和徽章。
 func stop():
+	if competitive:
+		arena.stop()
+	competitive = false
 	route_id = -1
 	route = null
 	line.visible = false
@@ -206,12 +161,17 @@ func stop():
 		medals[i].visible = (found & (1 << i)) == 0
 
 
+# 将玩家放回公路或带罚时的上一检查点。
 func respawn():
+	horn.reset()
 	if active():
 		var d = 0.0 if checkpoint == 0 else route.gates[checkpoint - 1]
 		game.drive.teleport(route.at(d), route.direction(d))
 		if countdown <= 0.0:
-			elapsed += 3.0
+			if competitive:
+				arena.respawn(self)
+			else:
+				elapsed += 3.0
 			timer_penalty += 3.0
 	else:
 		var r = island.nearest(game.drive.pos, true)
@@ -219,49 +179,27 @@ func respawn():
 		if dir.dot(game.drive.forward()) < 0:
 			dir = -dir
 		game.drive.teleport(r.p, dir)
+		_update_traffic(0.)
 
 
+# 仅在自由驾驶时播放喇叭并通知最近的前车。
+func honk() -> bool:
+	if active() or game.mode != "drive":
+		return false
+	return horn.honk(game, traffic)
+
+
+# 保留驾驶和菜单切换时统一刷新车流的入口。
 func _update_traffic(dt: float):
-	last_bump = maxf(0., last_bump - dt)
-	for data in traffic:
-		var road = data[4]
-		var npc = data[0]
-		data[1] += data[2] * dt * data[3]
-		if data[5]:
-			data[1] = fposmod(data[1], road.length)
-		elif data[1] < 0.0 or data[1] > road.length:
-			data[1] = clampf(data[1], 0., road.length)
-			data[2] *= -1.
-		var p = road.at(data[1])
-		npc.visible = game.drive.pos.distance_squared_to(p) < 63000
-		if not npc.visible:
-			continue
-		var d = road.direction(data[1]) * data[2]
-		p += Vector2(-d.y, d.x) * road.width * .49
-		game.place_car(npc, p, atan2(d.x, -d.y), true)
-		if dt > 0.0 and last_bump <= 0.:
-			_bump(p, d, data[3])
+	Traffic.update(self, dt, game.patrol.cycle)
 
 
+# 检测玩家与车流的碰撞并修正车辆位置和速度。
 func _bump(p: Vector2, dir: Vector2, speed: float):
-	var driver = game.drive
-	if driver.pos.distance_squared_to(p) > 30:
-		return
-	var q = Geometry2D.get_closest_point_to_segment(driver.pos, p - dir * 1.27, p + dir * 1.27)
-	var distance = q.distance_to(driver.pos)
-	if distance < 2.22:
-		var normal = (driver.pos - q).normalized()
-		if normal == Vector2.ZERO:
-			normal = Vector2(-dir.y, dir.x)
-		var bumped = driver.pos + normal * (2.24 - distance)
-		if island.navigable(bumped) and island.hits(bumped, 1.25) == Vector3.ZERO:
-			driver.pos = bumped
-		last_bump = .24
-		if (driver.forward() * driver.speed - dir * speed).dot(normal) < -2.0:
-			driver.speed *= .6
-			driver.shock = .52
+	Traffic.bump(self, p, dir, speed)
 
 
+# 沿赛段按弯道曲率调整参考车速度和姿态。
 func _update_rival(dt: float):
 	# The time-trial rival follows the racing line without blocking overtakes.
 	var d = route.direction(rival_distance)
@@ -281,6 +219,7 @@ func _update_rival(dt: float):
 	rival.visible = rival_distance < route.length - .01 and p.distance_to(game.drive.pos) > 2.6
 
 
+# 推进自由驾驶、计时赛或竞技赛并处理阶段结算。
 func tick(dt: float):
 	clock += dt
 	if not active():
@@ -317,15 +256,25 @@ func tick(dt: float):
 			game.audio.cue("start" if countdown <= 0 else "tick")
 		return
 	elapsed += dt
-	_update_rival(dt)
+	if competitive:
+		arena.tick(self, dt)
+	else:
+		_update_rival(dt)
 	var to_gate = game.drive.pos - target
-	if absf(to_gate.dot(target_direction)) < 4.5 and absf(to_gate.cross(target_direction)) < 9.4:
+	var along = to_gate.dot(target_direction)
+	var through = absf(along) < 4.5
+	if competitive and checkpoint == route.gates.size() - 1:
+		through = along >= 0. and along < 4.5
+	if through and absf(to_gate.cross(target_direction)) < 9.4:
 		checkpoint += 1
 		if checkpoint == route.gates.size():
-			new_record = best[route_id] <= 0.0 or elapsed < best[route_id]
-			if new_record:
-				best[route_id] = elapsed
-			result_won = rival_distance < route.length - .01
+			if competitive:
+				arena.finish(self)
+			else:
+				new_record = best[route_id] <= 0.0 or elapsed < best[route_id]
+				if new_record:
+					best[route_id] = elapsed
+				result_won = rival_distance < route.length - .01
 			race_over = true
 			game.save_game()
 			game.finish()

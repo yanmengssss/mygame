@@ -1,6 +1,7 @@
 extends RefCounted
 ## Coordinates on the horizontal XZ plane, north = -Z.
 const CELL = 32.0
+const RAIL_RADIUS = .16
 const START = Vector2(-328, 152)
 const CROSS = Vector2(4, -40)
 const LOOP = [
@@ -118,6 +119,7 @@ var lake_outline = PackedVector2Array()
 var river_line = PackedVector2Array()
 var obstacles := {}
 var walls := {}
+var rails := {}
 
 
 class Road:
@@ -729,18 +731,51 @@ func block_rect(box: Rect2) -> void:
 			walls[k].append(box)
 
 
+# 将护栏全长录入覆盖车身半径的邻近网格，保留连续的接触面。
+func block_rail(a: Vector2, b: Vector2):
+	var start = _cell(a.min(b) - Vector2.ONE * 3.0)
+	var finish = _cell(a.max(b) + Vector2.ONE * 3.0)
+	var segment = [a, b]
+	for x in range(start.x, finish.x + 1):
+		for z in range(start.y, finish.y + 1):
+			var key = Vector2i(x, z)
+			if not rails.has(key):
+				rails[key] = []
+			rails[key].append(segment)
+
+
+# 圆心位于墙内时按最短离开方向解穿，避免在中心或墙角得到零法线。
+static func rect_hit(p: Vector2, radius: float, box: Rect2) -> Vector3:
+	var delta = p - p.clamp(box.position, box.end)
+	if delta.length_squared() >= radius * radius:
+		return Vector3.ZERO
+	if delta != Vector2.ZERO:
+		var n = delta.normalized()
+		return Vector3(n.x, radius - delta.length(), n.y)
+	var offset = p - box.get_center()
+	var depth = box.size * .5 - offset.abs()
+	if depth.x < depth.y:
+		return Vector3(1.0 if offset.x >= 0.0 else -1.0, radius + depth.x, 0.0)
+	return Vector3(0.0, radius + depth.y, 1.0 if offset.y >= 0.0 else -1.0)
+
+
+# 检查建筑、护栏和圆形障碍物对点状探针的阻挡。
 func hits(p: Vector2, radius: float) -> Vector3:
-	for box in walls.get(_cell(p), []):
-		var q = Vector2(
-			clampf(p.x, box.position.x, box.end.x), clampf(p.y, box.position.y, box.end.y)
-		)
-		var d = p - q
-		if d.length_squared() < radius * radius:
-			if d.length_squared() < .0001:
-				d = (p - box.get_center()).normalized() * .01
-			var n = d.normalized()
-			return Vector3(n.x, radius - d.length(), n.y)
-	for obj in obstacles.get(_cell(p), []):
+	var key = _cell(p)
+	for box in walls.get(key, []):
+		var hit = rect_hit(p, radius, box)
+		if hit != Vector3.ZERO:
+			return hit
+	for rail in rails.get(key, []):
+		var delta = p - Geometry2D.get_closest_point_to_segment(p, rail[0], rail[1])
+		if delta.length_squared() < (radius + RAIL_RADIUS) ** 2:
+			var n = (
+				delta.normalized()
+				if delta != Vector2.ZERO
+				else (rail[1] - rail[0]).orthogonal().normalized()
+			)
+			return Vector3(n.x, radius + RAIL_RADIUS - delta.length(), n.y)
+	for obj in obstacles.get(key, []):
 		var delta = p - Vector2(obj.x, obj.z)
 		var reach = obj.y + radius
 		if delta.length_squared() < reach * reach:

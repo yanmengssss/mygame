@@ -179,8 +179,7 @@ func _rail(v: Vector2, w: Vector2, col: Color):
 	)
 	batch.box(Island.ground(v, .48), Vector3(.19, 1.1, .21), Color("667c8e"))
 	batch.box(Island.ground(v, 1.06), Vector3(.24, .15, .24), Color("ff951f"))
-	iso.block(v, .45)
-	iso.block((v + w) * .5, .45)
+	iso.block_rail(v, w)
 
 
 func _bridge(m, a, c, dr, ds, w, h, i):

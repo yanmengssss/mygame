@@ -1,0 +1,68 @@
+extends "res://tests/touch.gd"
+## 在真实渲染窗口里重放鸣笛、超车、连击和车库换色。
+
+
+# 回放两个独立触点，验证鸣笛不抢油门，暂停不清除连击。
+func _rendered_tests():
+	await frame()
+	g.switch_mode("drive")
+	await screen("drive")
+	for key in ui.control_rects(ui.size):
+		check(not ui.regions.horn.intersects(ui.regions[key]), "horn clear of " + key)
+	await tap("pause")
+	await tap("paint5")
+	check(g.paint == 0 and ui.garage.paint_focus == 5, "locked paint description")
+	await screen("garage-locked")
+	await tap("guide")
+	check(g.mode == "guide", "handbook")
+	await screen("guide")
+	await tap("back")
+	await tap("drive")
+	_steps(108)
+	var gas = locate("gas")
+	touch(1, gas, true)
+	_steps(108)
+	await tap("horn")
+	check(ui.held("gas") and g.events.horn.cooldown > 0., "second finger honks")
+	_steps(55)
+	check(g.events.horn.yielding, "front car yields")
+	await screen("yield")
+	_steps(47)
+	var right = locate("right")
+	drag(1, gas, right)
+	_steps(7)
+	drag(1, right, gas)
+	for i in 100:
+		_steps(1)
+		if g.skills.combo >= 2:
+			break
+	check(g.skills.points == 500, "pass for 500")
+	await screen("combo")
+	touch(1, gas, false)
+	var brake = locate("brake")
+	touch(1, brake, true)
+	_steps(100)
+	touch(1, brake, false)
+	_steps(140)
+	check(g.skills.best == 500, "bank at full value")
+	await screen("reward")
+	await tap("pause")
+	await tap("paint5")
+	check(g.paint == 5, "mint paint")
+	var position = g.drive.pos
+	var camera = g.camera.transform
+	var p = locate("preview")
+	touch(1, p, true)
+	drag(1, p, p + Vector2(143, 0))
+	touch(1, p + Vector2(143, 0), false)
+	check(g.camera.transform != camera and g.drive.pos == position, "drag preview independently")
+	await screen("garage-mint")
+	await tap("drive")
+	await tap("choose")
+	await tap("race0")
+	check(not ui.regions.has("horn"), "race hides horn")
+	_steps(290)
+	await screen("race")
+	await tap("pause")
+	await tap("free")
+	check(ui.regions.has("horn"), "resume with horn")

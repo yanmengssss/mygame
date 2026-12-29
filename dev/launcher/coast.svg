@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 432" width="432" height="432">
+  <defs>
+    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#002e8c"/><stop offset=".50" stop-color="#006ee6"/>
+      <stop offset=".82" stop-color="#64caff"/><stop offset="1" stop-color="#ffdda7"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#fff1b2"/><stop offset=".38" stop-color="#ffb38a" stop-opacity=".66"/>
+      <stop offset=".7" stop-color="#ff9dbe" stop-opacity=".25"/><stop offset="1" stop-color="#ff9cdd" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="underbody">
+      <stop stop-color="#010418" stop-opacity=".97"/><stop offset=".64" stop-color="#020313" stop-opacity=".91"/>
+      <stop offset="1" stop-color="#020313" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sun" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#fffbaa"/><stop offset="1" stop-color="#ff8653"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" x2="0" y1="0" y2="1">
+      <stop stop-color="#036dbe"/><stop offset=".75" stop-color="#22ceec"/><stop offset="1" stop-color="#0094bc"/>
+    </linearGradient>
+    <linearGradient id="tarmac" x1="0" y1="0" x2=".36" y2="1">
+      <stop stop-color="#7b8494"/><stop offset=".23" stop-color="#232742"/>
+      <stop offset=".55" stop-color="#11152b"/><stop offset="1" stop-color="#2a3653"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" x2=".96" y1="0" y2=".5">
+      <stop stop-color="#fff6bd"/><stop offset=".48" stop-color="#f7d989"/><stop offset="1" stop-color="#a77062"/>
+    </linearGradient>
+    <linearGradient id="beam">
+      <stop stop-color="#fff0cf" stop-opacity=".55"/><stop offset="1" stop-color="#9ba2bf" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="tail">
+      <stop stop-color="#ff2434" stop-opacity=".66"/><stop offset="1" stop-color="#fd4c43" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="432" height="432" fill="#283852"/>
+  <rect width="432" height="201" fill="url(#sky)"/>
+  <circle cx="257" cy="128" r="65" fill="url(#glow)"/>
+  <circle cx="257" cy="128" r="23" fill="url(#sun)"/>
+  <path d="M0 128L66 168 118 153 161 155 198 146 218 158 239 158 254 165 273 157 316 171 432 177V188H0Z" fill="#488fca"/>
+  <path d="M0 91L58 112 78 138 113 134 146 149 162 159 184 157 211 169 255 180H0Z" fill="#145398"/>
+  <path d="M0 125L44 134 74 150 93 149 117 164 147 167 187 181H0Z" fill="#0c335e"/>
+  <path d="M0 180H432V217H0Z" fill="url(#sea)"/>
+  <path d="M97 182L360 180 246 183 310 185 174 188 224 185ZM212 192L288 190 267 188 356 188 309 191 351 193Z" fill="#c2fffb" opacity=".82"/>
+  <path d="M32 106L82 132 91 152 115 162 124 176 138 183 112 189 0 215 0 109Z" fill="#142c4b"/>
+  <g fill="#151937">
+    <path d="M365 199Q336 122 329 91Q347 122 379 199ZM330 95Q306 52 265 79Q289 74 288 77L283 84 298 80 294 86 307 81 302 87Z"/>
+    <path d="M330 94Q290 71 278 115L288 106 291 115 297 102 301 107 313 97 309 107Z"/>
+    <path d="M330 94Q300 112 308 145L315 128 317 136 322 118 324 124ZM330 94Q356 50 400 85L385 82 389 88 370 81 377 88 358 83 359 87Z"/>
+    <path d="M330 94Q329 52 299 40L313 56 304 54 318 68 310 65 316 75Z"/>
+  </g>
+  <path d="M0 219Q86 180 171 191L432 197V432H0Z" fill="url(#tarmac)"/>
+  <path d="M0 240Q73 192 159 190Q79 192 0 261Z" fill="#b8b9c7"/>
+  <path d="M0 258Q78 193 148 191Q72 200 0 274Z" fill="#fff3d6"/>
+  <path d="M268 199L432 204V221L268 202Z" fill="#1c2c41"/>
+  <path d="M268 196L432 198V204L268 199Z" fill="url(#line)"/>
+  <path d="M0 211L365 424 284 406Z" fill="url(#beam)"/>
+  <path d="M0 193L332 373 452 406Z" fill="url(#beam)"/>
+  <path d="M231 250L432 308 432 361Z" fill="url(#tail)"/>
+  <path d="M58 247L258 414 219 370Z" fill="url(#line)"/>
+  <path d="M88 254L389 402 319 354Z" fill="url(#beam)"/>
+  <path d="M27 267L250 432 178 432Z" fill="url(#beam)"/>
+  <path d="M285 234L432 269 412 288Z" fill="url(#tail)"/>
+  <ellipse cx="230" cy="258" rx="151" ry="37" transform="rotate(5 230 258)" fill="url(#underbody)"/>
+</svg>

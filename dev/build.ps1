@@ -8,6 +8,8 @@ $ErrorActionPreference = 'Stop'
 $project = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 Push-Location -LiteralPath $project
 $keys = @(
+    'TEMP',
+    'TMP',
     'GODOT_ANDROID_KEYSTORE_RELEASE_PATH',
     'GODOT_ANDROID_KEYSTORE_RELEASE_USER',
     'GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD'
@@ -15,6 +17,7 @@ $keys = @(
 $prior = @{}
 foreach ($key in $keys) { $prior[$key] = [Environment]::GetEnvironmentVariable($key,'Process') }
 
+# Run a single headless import, check or export and stop the build on failure.
 function Invoke-CoastGodot {
     param([string[]]$Arguments)
     & $Godot --headless --path $project @Arguments
@@ -30,7 +33,13 @@ try {
     }
     Invoke-CoastGodot -Arguments @('--editor','--import')
     if ($RunTests) {
-        foreach ($name in @('network','roads','gameplay','art','touch')) {
+        $tests = @(
+            'network', 'roads', 'gameplay', 'art', 'touch', 'tilt', 'tilt_controls',
+            'arena_pack', 'arena', 'combat', 'pedestrians', 'city_life',
+            'signal_traffic', 'patrol',
+            'skills', 'horn', 'free_drive', 'collision', 'traffic_collision', 'impact_sound', 'impact'
+        )
+        foreach ($name in $tests) {
             Invoke-CoastGodot -Arguments @('--script',"tests/$name.gd")
         }
     }
@@ -45,6 +54,11 @@ try {
         $env:GODOT_ANDROID_KEYSTORE_RELEASE_PATH = $testKey
         $env:GODOT_ANDROID_KEYSTORE_RELEASE_USER = 'androiddebugkey'
         $env:GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD = 'android'
+    }
+    # Keep apksigner's temporary file on the output drive for the final Windows rename.
+    if ($env:OS -eq 'Windows_NT') {
+        $env:TEMP = Join-Path $project 'build'
+        $env:TMP = $env:TEMP
     }
     Invoke-CoastGodot -Arguments @('--export-release','Android','build/CoastRush.apk')
     Get-FileHash -Algorithm SHA256 -LiteralPath 'build/CoastRush.apk'
