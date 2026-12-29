@@ -1,0 +1,17 @@
+.godot/
+.tools/
+build/*
+!build/.gdignore
+export_credentials.cfg
+*.p12
+*.pem
+*.key
+*.blend[0-9]*
+.env
+.env.*
+override.cfg
+*.keystore
+*.jks
+*.idsig
+*.log
+__pycache__/
